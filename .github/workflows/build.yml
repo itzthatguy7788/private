@@ -13,6 +13,20 @@ jobs:
           java-version: '17'
       - name: Fetch Dobby
         run: '[ -d third_party/Dobby ] || git clone https://github.com/jmpews/Dobby third_party/Dobby'
+      - name: Patch Dobby asm for Android (ELF)
+        run: |
+          python3 - <<'PY'
+          p = 'third_party/Dobby/source/TrampolineBridge/ClosureTrampolineBridge/arm64/closure_bridge_arm64.asm'
+          s = open(p).read()
+          old1 = 'adrp TMP_REG_0, cdecl(common_closure_bridge_handler)@PAGE\n'
+          old2 = 'add TMP_REG_0, TMP_REG_0, cdecl(common_closure_bridge_handler)@PAGEOFF\n'
+          new = ('#if defined(__APPLE__)\n' + old1 + old2 + '#else\n'
+                 'adrp TMP_REG_0, :got:common_closure_bridge_handler\n'
+                 'ldr TMP_REG_0, [TMP_REG_0, :got_lo12:common_closure_bridge_handler]\n#endif\n')
+          assert old1 + old2 in s, 'expected Dobby lines not found'
+          open(p, 'w').write(s.replace(old1 + old2, new))
+          print('patched')
+          PY
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.7'
